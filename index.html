@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1115">
+<title>Strap Monitor</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --text: #16181d; --muted: #646b78;
+    --border: #e2e5ea; --accent: #e5484d; --accent-2: #3b82f6; --ok: #16a34a; --warn: #d97706;
+    --z1: #94a3b8; --z2: #3b82f6; --z3: #16a34a; --z4: #d97706; --z5: #e5484d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115; --surface: #181b21; --text: #eceef2; --muted: #9aa1ad;
+      --border: #2a2f38; --accent: #ff6369; --accent-2: #60a5fa; --ok: #4ade80; --warn: #fbbf24;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1115; --surface: #181b21; --text: #eceef2; --muted: #9aa1ad;
+    --border: #2a2f38; --accent: #ff6369; --accent-2: #60a5fa; --ok: #4ade80; --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    border-radius: 10px; padding: 10px 14px; cursor: pointer; min-height: 44px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .status { font-size: 14px; color: var(--muted); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: middle; }
+  .dot.on { background: var(--ok); } .dot.wait { background: var(--warn); }
+  .big { display: flex; align-items: baseline; gap: 8px; }
+  .bpm { font-size: 72px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .unit { color: var(--muted); font-size: 18px; }
+  .heart { color: var(--accent); font-size: 28px; transition: transform .12s; }
+  .heart.beat { transform: scale(1.3); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; margin-top: 12px; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  canvas { width: 100%; height: 180px; display: block; }
+  .zones { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin: 8px 0 4px; background: var(--bg); }
+  .zones div { height: 100%; }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  ul.sessions { list-style: none; padding: 0; margin: 0; }
+  ul.sessions li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+  ul.sessions li:first-child { border-top: 0; }
+  ul.sessions .meta { font-size: 13px; color: var(--muted); }
+  ul.sessions button { padding: 6px 10px; min-height: 36px; font-size: 14px; }
+  .note { font-size: 13px; color: var(--muted); }
+  .warn { color: var(--warn); }
+  label { font-size: 14px; color: var(--muted); }
+  input[type=number] { font: inherit; width: 80px; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; background: var(--bg); padding: 10px; border-radius: 8px; max-height: 240px; overflow: auto; margin: 0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Strap Monitor</h1>
+    <span class="status"><span id="dot" class="dot"></span><span id="status">Not connected</span></span>
+  </header>
+
+  <div id="unsupported" class="card hidden">
+    <b class="warn">This browser can't use Bluetooth.</b>
+    <p class="note">On iPhone, open this page in the free <b>Bluefy</b> browser from the App Store (Safari doesn't support Web Bluetooth). On Android or a computer, use Chrome or Edge. The page must be served over HTTPS.</p>
+  </div>
+
+  <section class="card">
+    <div class="row">
+      <button id="connect" class="primary">Connect strap</button>
+      <button id="connectAny" title="Show every nearby Bluetooth device">Scan all devices</button>
+      <button id="disconnect" disabled>Disconnect</button>
+      <button id="demo" title="Fake data for trying the app without a strap">Demo</button>
+    </div>
+    <p class="note" style="margin:10px 0 0">Close the WHOOP app first (or turn Bluetooth off on any other phone paired to the strap). Live heart rate uses the standard Bluetooth heart-rate signal and doesn't change the strap's pairing.</p>
+  </section>
+
+  <section class="card">
+    <div class="big"><span class="heart" id="heart">♥</span><span class="bpm" id="bpm">--</span><span class="unit">bpm</span></div>
+    <div class="stats">
+      <div class="stat"><b id="sAvg">--</b><span>avg</span></div>
+      <div class="stat"><b id="sMin">--</b><span>min</span></div>
+      <div class="stat"><b id="sMax">--</b><span>max</span></div>
+      <div class="stat"><b id="sHrv">--</b><span>HRV (RMSSD ms)</span></div>
+      <div class="stat"><b id="sDur">0:00</b><span>recording</span></div>
+      <div class="stat"><b id="sBat">--</b><span>battery</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Last 5 minutes</h2>
+    <canvas id="live"></canvas>
+  </section>
+
+  <section class="card hidden" id="detail">
+    <div class="row" style="justify-content:space-between">
+      <h2 id="dTitle" style="margin:0">Session</h2>
+      <button id="dClose">Close</button>
+    </div>
+    <canvas id="dChart" style="margin-top:10px"></canvas>
+    <div class="stats" id="dStats"></div>
+    <div class="zones" id="dZones"></div>
+    <div class="legend" id="dLegend"></div>
+  </section>
+
+  <section class="card">
+    <h2>Saved sessions</h2>
+    <ul class="sessions" id="sessions"><li class="note">No sessions yet.</li></ul>
+    <div class="row" style="margin-top:12px">
+      <button id="exportAll">Export all (CSV)</button>
+      <label>Max HR <input type="number" id="maxHr" min="120" max="230" value="190"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Device info</h2>
+    <pre id="info">Connect to see what the strap exposes.</pre>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const WINDOW_MS = 5 * 60 * 1000;
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  // ---------- storage (IndexedDB, with in-memory fallback) ----------
+  const store = (() => {
+    let dbp = null;
+    const mem = { sessions: new Map(), samples: [] };
+    function open() {
+      if (dbp) return dbp;
+      dbp = new Promise((resolve) => {
+        try {
+          const req = indexedDB.open('strap-monitor', 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            db.createObjectStore('sessions', { keyPath: 'id' });
+            const s = db.createObjectStore('samples', { autoIncrement: true });
+            s.createIndex('session', 'sid');
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      });
+      return dbp;
+    }
+    function tx(db, names, mode, fn) {
+      return new Promise((resolve, reject) => {
+        const t = db.transaction(names, mode);
+        let out;
+        t.oncomplete = () => resolve(out);
+        t.onerror = () => reject(t.error);
+        out = fn(t);
+      });
+    }
+    const reqP = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    return {
+      async putSession(s) {
+        const db = await open();
+        if (!db) { mem.sessions.set(s.id, s); return; }
+        await tx(db, ['sessions'], 'readwrite', (t) => t.objectStore('sessions').put(s));
+      },
+      async addSamples(list) {
+        if (!list.length) return;
+        const db = await open();
+        if (!db) { mem.samples.push(...list); return; }
+        await tx(db, ['samples'], 'readwrite', (t) => { const os = t.objectStore('samples'); list.forEach((x) => os.add(x)); });
+      },
+      async sessions() {
+        const db = await open();
+        if (!db) return [...mem.sessions.values()];
+        const t = db.transaction('sessions');
+        return reqP(t.objectStore('sessions').getAll());
+      },
+      async samples(sid) {
+        const db = await open();
+        if (!db) return mem.samples.filter((x) => x.sid === sid);
+        const t = db.transaction('samples');
+        return reqP(t.objectStore('samples').index('session').getAll(sid));
+      },
+      async remove(sid) {
+        const db = await open();
+        if (!db) { mem.sessions.delete(sid); mem.samples = mem.samples.filter((x) => x.sid !== sid); return; }
+        await tx(db, ['sessions', 'samples'], 'readwrite', (t) => {
+          t.objectStore('sessions').delete(sid);
+          const idx = t.objectStore('samples').index('session');
+          idx.openKeyCursor(IDBKeyRange.only(sid)).onsuccess = (e) => {
+            const c = e.target.result;
+            if (c) { t.objectStore('samples').delete(c.primaryKey); c.continue(); }
+          };
+        });
+      },
+    };
+  })();
+
+  // ---------- heart-rate math ----------
+  // Parses the standard BLE Heart Rate Measurement characteristic (0x2A37).
+  function parseHrm(dv) {
+    const flags = dv.getUint8(0);
+    let i = 1;
+    const hr16 = flags & 0x01;
+    const hr = hr16 ? dv.getUint16(i, true) : dv.getUint8(i);
+    i += hr16 ? 2 : 1;
+    const contactSupported = !!(flags & 0x04);
+    const contact = contactSupported ? !!(flags & 0x02) : null;
+    if (flags & 0x08) i += 2; // energy expended
+    const rr = [];
+    if (flags & 0x10) {
+      for (; i + 1 < dv.byteLength; i += 2) rr.push(Math.round((dv.getUint16(i, true) / 1024) * 1000));
+    }
+    return { hr, rr, contact };
+  }
+  function rmssd(rr) {
+    const clean = rr.filter((x) => x >= 300 && x <= 2000);
+    if (clean.length < 3) return null;
+    let sum = 0, n = 0;
+    for (let k = 1; k < clean.length; k++) {
+      const d = clean[k] - clean[k - 1];
+      if (Math.abs(d) > 250) continue; // drop likely artifacts
+      sum += d * d; n++;
+    }
+    return n ? Math.sqrt(sum / n) : null;
+  }
+  function summarize(samples) {
+    const hrs = samples.map((s) => s.hr).filter((h) => h > 0);
+    if (!hrs.length) return null;
+    const rr = samples.flatMap((s) => s.rr || []);
+    return {
+      avg: Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length),
+      min: Math.min(...hrs), max: Math.max(...hrs),
+      hrv: rmssd(rr), dur: samples[samples.length - 1].t - samples[0].t,
+    };
+  }
+  const fmtDur = (ms) => {
+    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+  };
+  const maxHr = () => {
+    const v = Number($('maxHr').value);
+    return v >= 120 && v <= 230 ? v : 190;
+  };
+  // Zones as % of max HR: <60, 60-70, 70-80, 80-90, 90+
+  const ZONES = [[0, .6, '--z1', 'Rest'], [.6, .7, '--z2', 'Z1'], [.7, .8, '--z3', 'Z2'], [.8, .9, '--z4', 'Z3'], [.9, 9, '--z5', 'Z4+']];
+
+  // ---------- chart ----------
+  function drawChart(canvas, pts, opts = {}) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const padL = 32, padB = 18, padT = 6;
+    const muted = css('--muted'), border = css('--border');
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillStyle = muted;
+    if (!pts.length) { ctx.fillText('No data yet', padL, h / 2); return; }
+    const t0 = opts.t0 ?? pts[0].t, t1 = opts.t1 ?? pts[pts.length - 1].t;
+    const hrs = pts.map((p) => p.hr);
+    let lo = Math.min(...hrs) - 5, hi = Math.max(...hrs) + 5;
+    lo = Math.max(30, Math.floor(lo / 10) * 10); hi = Math.ceil(hi / 10) * 10;
+    if (hi - lo < 20) hi = lo + 20;
+    const x = (t) => padL + ((t - t0) / Math.max(1, t1 - t0)) * (w - padL - 4);
+    const y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (h - padT - padB);
+    ctx.strokeStyle = border; ctx.lineWidth = 1;
+    const step = (hi - lo) > 60 ? 20 : 10;
+    for (let v = lo; v <= hi; v += step) {
+      ctx.beginPath(); ctx.moveTo(padL, y(v)); ctx.lineTo(w, y(v)); ctx.stroke();
+      ctx.fillText(String(v), 4, y(v) + 4);
+    }
+    const span = t1 - t0;
+    ctx.fillText(opts.live ? '-5 min' : new Date(t0).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), padL, h - 4);
+    const endLbl = opts.live ? 'now' : new Date(t1).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    ctx.fillText(endLbl, w - ctx.measureText(endLbl).width - 4, h - 4);
+    ctx.strokeStyle = css('--accent'); ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let prev = null;
+    // Down-sample to ~1 point per pixel for long sessions.
+    const every = Math.max(1, Math.floor(pts.length / (w * 1.5)));
+    for (let k = 0; k < pts.length; k += every) {
+      const p = pts[k];
+      const gap = prev && p.t - prev.t > Math.max(15000, span / 50);
+      if (!prev || gap) ctx.moveTo(x(p.t), y(p.hr)); else ctx.lineTo(x(p.t), y(p.hr));
+      prev = p;
+    }
+    ctx.stroke();
+  }
+
+  // ---------- live state ----------
+  const live = { device: null, session: null, buffer: [], window: [], allRr: [], all: [], demoTimer: null, manualStop: false, flushTimer: null, wake: null };
+
+  function setStatus(text, state) {
+    $('status').textContent = text;
+    $('dot').className = 'dot' + (state ? ' ' + state : '');
+  }
+  function setConnected(on) {
+    $('connect').disabled = on; $('connectAny').disabled = on; $('demo').disabled = on;
+    $('disconnect').disabled = !on;
+  }
+
+  async function startSession(source) {
+    live.session = { id: Date.now(), start: Date.now(), end: Date.now(), source, count: 0 };
+    live.window = []; live.allRr = []; live.all = []; live.buffer = [];
+    await store.putSession(live.session);
+    live.flushTimer = setInterval(flush, 5000);
+    try { if ('wakeLock' in navigator) live.wake = await navigator.wakeLock.request('screen'); } catch { /* optional */ }
+  }
+  async function flush() {
+    if (!live.session) return;
+    const batch = live.buffer.splice(0);
+    try { await store.addSamples(batch); } catch (e) { console.warn('save failed', e); }
+    live.session.end = Date.now();
+    live.session.count += batch.length;
+    const sm = summarize(live.all);
+    if (sm) Object.assign(live.session, { avg: sm.avg, min: sm.min, max: sm.max, hrv: sm.hrv });
+    await store.putSession(live.session);
+  }
+  async function endSession() {
+    clearInterval(live.flushTimer);
+    await flush();
+    if (live.session && live.session.count === 0) await store.remove(live.session.id);
+    live.session = null;
+    try { live.wake && live.wake.release(); } catch {}
+    live.wake = null;
+    renderSessions();
+  }
+
+  function onSample(hr, rr) {
+    if (!live.session || !hr) return;
+    const s = { sid: live.session.id, t: Date.now(), hr, rr };
+    live.buffer.push(s); live.window.push(s); live.all.push({ t: s.t, hr, rr });
+    live.allRr.push(...rr);
+    const cut = Date.now() - WINDOW_MS;
+    while (live.window.length && live.window[0].t < cut) live.window.shift();
+    $('bpm').textContent = hr;
+    const heart = $('heart'); heart.classList.add('beat'); setTimeout(() => heart.classList.remove('beat'), 120);
+    const sm = summarize(live.all);
+    if (sm) {
+      $('sAvg').textContent = sm.avg; $('sMin').textContent = sm.min; $('sMax').textContent = sm.max;
+      const recent = rmssd(live.allRr.slice(-300));
+      $('sHrv').textContent = recent ? Math.round(recent) : '--';
+      $('sDur').textContent = fmtDur(Date.now() - live.session.start);
+    }
+    drawChart($('live'), live.window, { t0: Date.now() - WINDOW_MS, t1: Date.now(), live: true });
+  }
+
+  // ---------- Bluetooth ----------
+  const OPTIONAL = ['heart_rate', 'battery_service', 'device_information'];
+  async function connect(any) {
+    if (!navigator.bluetooth) { $('unsupported').classList.remove('hidden'); return; }
+    try {
+      setStatus('Choose your strap…', 'wait');
+      const device = await navigator.bluetooth.requestDevice(
+        any ? { acceptAllDevices: true, optionalServices: OPTIONAL }
+            : { filters: [{ services: ['heart_rate'] }], optionalServices: OPTIONAL });
+      live.device = device; live.manualStop = false;
+      device.addEventListener('gattserverdisconnected', onDisconnected);
+      await startSession('ble:' + (device.name || 'unknown'));
+      await attach(device);
+    } catch (e) {
+      setStatus(e.name === 'NotFoundError' ? 'No device chosen' : 'Error: ' + e.message, '');
+      setConnected(false);
+    }
+  }
+  async function attach(device) {
+    setStatus('Connecting to ' + (device.name || 'device') + '…', 'wait');
+    const server = await device.gatt.connect();
+    const lines = ['Name: ' + (device.name || '(none)'), 'ID: ' + device.id];
+    try {
+      const services = await server.getPrimaryServices();
+      lines.push('Services you can read:');
+      services.forEach((s) => lines.push('  ' + s.uuid));
+    } catch { /* some browsers restrict listing */ }
+    try {
+      const bat = await (await server.getPrimaryService('battery_service')).getCharacteristic('battery_level');
+      const showBat = (dv) => { $('sBat').textContent = dv.getUint8(0) + '%'; };
+      showBat(await bat.readValue());
+      try { await bat.startNotifications(); bat.addEventListener('characteristicvaluechanged', (e) => showBat(e.target.value)); } catch {}
+    } catch { lines.push('Battery service: not available'); }
+    try {
+      const di = await server.getPrimaryService('device_information');
+      for (const [name, label] of [['manufacturer_name_string', 'Maker'], ['model_number_string', 'Model'], ['firmware_revision_string', 'Firmware']]) {
+        try { lines.push(label + ': ' + new TextDecoder().decode(await (await di.getCharacteristic(name)).readValue())); } catch {}
+      }
+    } catch {}
+    let hrOk = false;
+    try {
+      const hrc = await (await server.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+      hrc.addEventListener('characteristicvaluechanged', (e) => {
+        const { hr, rr, contact } = parseHrm(e.target.value);
+        if (contact === false) setStatus('Connected — no skin contact', 'wait');
+        else setStatus('Connected to ' + (device.name || 'device'), 'on');
+        onSample(hr, rr);
+      });
+      await hrc.startNotifications();
+      hrOk = true;
+    } catch (e) {
+      lines.push('Heart rate service: not available (' + e.message + ')');
+    }
+    $('info').textContent = lines.join('\n');
+    setConnected(true);
+    setStatus(hrOk ? 'Connected to ' + (device.name || 'device') : 'Connected, but no heart-rate signal', hrOk ? 'on' : 'wait');
+  }
+  async function onDisconnected() {
+    if (live.manualStop || !live.device) return;
+    // Auto-reconnect with backoff; the session keeps recording into the same entry.
+    for (let attempt = 1; attempt <= 6 && !live.manualStop; attempt++) {
+      setStatus(`Signal lost — reconnecting (${attempt}/6)…`, 'wait');
+      await new Promise((r) => setTimeout(r, Math.min(30000, 1000 * 2 ** attempt)));
+      try { await attach(live.device); return; } catch {}
+    }
+    setStatus('Disconnected', '');
+    setConnected(false);
+    await endSession();
+  }
+  async function disconnect() {
+    live.manualStop = true;
+    if (live.demoTimer) { clearInterval(live.demoTimer); live.demoTimer = null; }
+    try { live.device && live.device.gatt.connected && live.device.gatt.disconnect(); } catch {}
+    live.device = null;
+    setConnected(false); setStatus('Not connected', '');
+    await endSession();
+  }
+
+  // ---------- demo mode ----------
+  async function demo() {
+    live.manualStop = false;
+    await startSession('demo');
+    setConnected(true); setStatus('Demo data (not a real strap)', 'on');
+    $('info').textContent = 'Demo mode: simulated heart rate with R-R intervals.';
+    $('sBat').textContent = '87%';
+    let base = 64, t = 0;
+    live.demoTimer = setInterval(() => {
+      t++;
+      base += (Math.random() - .5) * 1.5 + (t % 120 < 40 ? .35 : -.25);
+      base = Math.min(150, Math.max(55, base));
+      const hr = Math.round(base);
+      const rrMean = 60000 / hr;
+      onSample(hr, [Math.round(rrMean + (Math.random() - .5) * 60)]);
+    }, 1000);
+  }
+
+  // ---------- history ----------
+  async function renderSessions() {
+    const list = (await store.sessions()).sort((a, b) => b.start - a.start);
+    const ul = $('sessions');
+    ul.innerHTML = '';
+    if (!list.length) { ul.innerHTML = '<li class="note">No sessions yet.</li>'; return; }
+    for (const s of list) {
+      const li = document.createElement('li');
+      const when = new Date(s.start).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      const left = document.createElement('div');
+      left.innerHTML = `<div>${when}${s.source === 'demo' ? ' <span class="meta">(demo)</span>' : ''}</div>
+        <div class="meta">${fmtDur((s.end || s.start) - s.start)} · avg ${s.avg ?? '--'} · max ${s.max ?? '--'}${s.hrv ? ' · HRV ' + Math.round(s.hrv) : ''}</div>`;
+      const btns = document.createElement('div'); btns.className = 'row';
+      const mk = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; btns.appendChild(b); };
+      mk('View', () => showDetail(s));
+      mk('CSV', () => exportCsv([s]));
+      mk('Delete', async () => {
+        if (live.session && live.session.id === s.id) return alert('Stop recording first.');
+        if (confirm('Delete this session?')) { await store.remove(s.id); renderSessions(); $('detail').classList.add('hidden'); }
+      });
+      li.append(left, btns); ul.appendChild(li);
+    }
+  }
+  async function showDetail(s) {
+    const samples = (await store.samples(s.id)).sort((a, b) => a.t - b.t);
+    const card = $('detail'); card.classList.remove('hidden');
+    $('dTitle').textContent = new Date(s.start).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    drawChart($('dChart'), samples);
+    const sm = summarize(samples);
+    $('dStats').innerHTML = sm ? [
+      [sm.avg, 'avg bpm'], [sm.min, 'min'], [sm.max, 'max'],
+      [sm.hrv ? Math.round(sm.hrv) : '--', 'HRV (RMSSD ms)'], [fmtDur(sm.dur), 'duration'], [samples.length, 'readings'],
+    ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('') : '<p class="note">No readings saved.</p>';
+    // Time in zones (each sample weighted by gap to next, capped at 5 s).
+    const mx = maxHr(); const tot = ZONES.map(() => 0);
+    for (let k = 0; k < samples.length; k++) {
+      const dt = k + 1 < samples.length ? Math.min(5000, samples[k + 1].t - samples[k].t) : 1000;
+      const f = samples[k].hr / mx;
+      const z = ZONES.findIndex(([a, b]) => f >= a && f < b);
+      tot[z >= 0 ? z : 0] += dt;
+    }
+    const sum = tot.reduce((a, b) => a + b, 0) || 1;
+    $('dZones').innerHTML = tot.map((v, k) => `<div style="width:${(v / sum) * 100}%;background:var(${ZONES[k][2]})"></div>`).join('');
+    $('dLegend').innerHTML = tot.map((v, k) => `<span><i style="background:var(${ZONES[k][2]})"></i>${ZONES[k][3]} ${fmtDur(v)}</span>`).join('');
+    card.scrollIntoView({ behavior: 'smooth' });
+  }
+  async function exportCsv(list) {
+    const rows = ['session_start,timestamp_iso,heart_rate_bpm,rr_intervals_ms'];
+    for (const s of list) {
+      const samples = (await store.samples(s.id)).sort((a, b) => a.t - b.t);
+      for (const x of samples) rows.push(`${new Date(s.start).toISOString()},${new Date(x.t).toISOString()},${x.hr},${(x.rr || []).join(' ')}`);
+    }
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = list.length === 1 ? `heart-rate-${new Date(list[0].start).toISOString().slice(0, 16).replace(':', '')}.csv` : 'heart-rate-all.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  // ---------- wire up ----------
+  if (!navigator.bluetooth) $('unsupported').classList.remove('hidden');
+  try { const saved = localStorage.getItem('maxHr'); if (saved) $('maxHr').value = saved; } catch {}
+  $('maxHr').addEventListener('change', () => { try { localStorage.setItem('maxHr', $('maxHr').value); } catch {} });
+  $('connect').onclick = () => connect(false);
+  $('connectAny').onclick = () => connect(true);
+  $('disconnect').onclick = disconnect;
+  $('demo').onclick = demo;
+  $('dClose').onclick = () => $('detail').classList.add('hidden');
+  $('exportAll').onclick = async () => exportCsv(await store.sessions());
+  window.addEventListener('pagehide', () => { if (live.session) flush(); });
+  window.addEventListener('resize', () => drawChart($('live'), live.window, { t0: Date.now() - WINDOW_MS, t1: Date.now(), live: true }));
+  drawChart($('live'), []);
+  renderSessions();
+  window.__strap = { parseHrm, rmssd, summarize }; // exposed for tests
+})();
+</script>
+</body>
+</html>
