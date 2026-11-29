@@ -28,7 +28,7 @@ your phone.
 
 1. Install **Bluefy – Web BLE Browser** (free, App Store). Safari does not
    support Web Bluetooth.
-2. Open https://jeepwag88-dotcom.github.io/strap-monitor/ in
+2. Open https://strap.mandylife.io/ in
    Bluefy.
 3. Fully close the WHOOP app (swipe it away) so it isn't holding the strap.
 4. Tap **Connect strap** and pick your WHOOP. If it doesn't appear, try
